@@ -1,0 +1,206 @@
+{
+  "service_type": "fhvhv",
+  "contract_version": "TLC-2023",
+  "source": "NYC TLC High Volume FHV Trip Records - Data Dictionary",
+  "columns": [
+    {
+      "name": "hvfhs_license_num",
+      "accepted_types": [
+        "string"
+      ],
+      "required": true,
+      "description": "HV0002=Juno HV0003=Uber HV0004=Via HV0005=Lyft"
+    },
+    {
+      "name": "dispatching_base_num",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "originating_base_num",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "request_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "on_scene_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "pickup_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "dropoff_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "PULocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "DOLocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "trip_miles",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": "Millas del viaje"
+    },
+    {
+      "name": "trip_time",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": "Duración en segundos"
+    },
+    {
+      "name": "base_passenger_fare",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": "Tarifa base antes de peajes, impuestos y propinas"
+    },
+    {
+      "name": "tolls",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "bcf",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Black Car Fund"
+    },
+    {
+      "name": "sales_tax",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Impuesto a las ventas NYS"
+    },
+    {
+      "name": "congestion_surcharge",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "airport_fee",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "tips",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "driver_pay",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Pago al conductor (no es ingreso del pasajero)"
+    },
+    {
+      "name": "shared_request_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "shared_match_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "access_a_ride_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "wav_request_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "wav_match_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    }
+  ]
+}

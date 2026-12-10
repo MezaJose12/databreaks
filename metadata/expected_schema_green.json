@@ -1,0 +1,182 @@
+{
+  "service_type": "green",
+  "contract_version": "TLC-2023",
+  "source": "NYC TLC Green Taxi Trip Records - Data Dictionary",
+  "columns": [
+    {
+      "name": "VendorID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": "Proveedor LPEP"
+    },
+    {
+      "name": "lpep_pickup_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": "Fecha/hora de inicio"
+    },
+    {
+      "name": "lpep_dropoff_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": "Fecha/hora de fin"
+    },
+    {
+      "name": "store_and_fwd_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "RatecodeID",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "PULocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "DOLocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "passenger_count",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "trip_distance",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "fare_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "extra",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "mta_tax",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "tip_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "tolls_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "ehail_fee",
+      "accepted_types": [
+        "double",
+        "int",
+        "void"
+      ],
+      "required": false,
+      "description": "Campo histórico, siempre vacío"
+    },
+    {
+      "name": "improvement_surcharge",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "total_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": ""
+    },
+    {
+      "name": "payment_type",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": ""
+    },
+    {
+      "name": "trip_type",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": "1=Calle 2=Despacho"
+    },
+    {
+      "name": "congestion_surcharge",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": ""
+    }
+  ]
+}

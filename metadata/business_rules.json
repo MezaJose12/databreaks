@@ -1,0 +1,706 @@
+{
+  "contract": "contrato_viajes_tlc_v1",
+  "version": "1.0.0",
+  "currency": "USD",
+  "notes": "Las expresiones fail_condition son Spark SQL y devuelven TRUE cuando el registro INCUMPLE la regla. {parametros} se reemplazan con config/etl_config.yaml > quality.",
+  "severity_policy": {
+    "CRITICA": "El registro va a quality_rejected_records y no llega a gold.",
+    "ADVERTENCIA": "El registro se publica con quality_status=VALID_WITH_WARNINGS y, si marks_suspicious=true, is_suspicious_trip=true."
+  },
+  "deduplication_policy": "trip_id = SHA-256 de (service_type, vendor_id, pickup, dropoff, zonas, distancia, tarifa, propina, total). Orden de precedencia: source_priority ASC, source_file ASC.",
+  "record_rules": [
+    {
+      "rule_id": "R01",
+      "name": "Fechas críticas nulas",
+      "dimension": "COMPLETITUD",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_datetime",
+        "dropoff_datetime"
+      ],
+      "fail_condition": "pickup_datetime IS NULL OR dropoff_datetime IS NULL",
+      "technical_reason": "Timestamp de recogida o llegada ausente.",
+      "business_reason": "Sin fechas no se puede ubicar el viaje en el tiempo ni calcular duración.",
+      "justification": "Campo crítico del esquema canónico; imputar una fecha inventaría un viaje.",
+      "marks_suspicious": true,
+      "case_requirement": "Valores nulos en campos críticos"
+    },
+    {
+      "rule_id": "R02",
+      "name": "Zonas críticas nulas",
+      "dimension": "COMPLETITUD",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_location_id",
+        "dropoff_location_id"
+      ],
+      "fail_condition": "pickup_location_id IS NULL OR dropoff_location_id IS NULL",
+      "technical_reason": "PULocationID o DOLocationID ausente.",
+      "business_reason": "gold_location_performance agrupa por origen/destino; un viaje sin zona no se puede asignar.",
+      "justification": "No existe una zona por defecto válida; la zona 264 'Unknown' es un valor de negocio distinto de NULL.",
+      "marks_suspicious": true,
+      "case_requirement": "Valores nulos en campos críticos"
+    },
+    {
+      "rule_id": "R03",
+      "name": "Importes críticos nulos",
+      "dimension": "COMPLETITUD",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "fare_amount",
+        "total_amount"
+      ],
+      "fail_condition": "fare_amount IS NULL OR total_amount IS NULL",
+      "technical_reason": "Tarifa o total ausente.",
+      "business_reason": "Ausencia ≠ cero: reemplazar por 0 subestimaría el ingreso.",
+      "justification": "Principio de las diapositivas: no imputar sin autorización de negocio.",
+      "marks_suspicious": true,
+      "case_requirement": "Valores nulos en campos críticos"
+    },
+    {
+      "rule_id": "R04",
+      "name": "Distancia nula",
+      "dimension": "COMPLETITUD",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_distance"
+      ],
+      "fail_condition": "trip_distance IS NULL",
+      "technical_reason": "Distancia ausente.",
+      "business_reason": "Sin distancia no se calcula velocidad ni tarifa por milla.",
+      "justification": "Campo crítico para métricas derivadas.",
+      "marks_suspicious": true,
+      "case_requirement": "Valores nulos en campos críticos"
+    },
+    {
+      "rule_id": "R05",
+      "name": "Error de conversión de tipo",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "_cast_errors"
+      ],
+      "fail_condition": "size(_cast_errors) > 0",
+      "technical_reason": "Un valor no nulo en origen no pudo convertirse al tipo canónico (p. ej. 'N/A' en un importe).",
+      "business_reason": "El valor original no es interpretable; publicarlo como NULL ocultaría el error.",
+      "justification": "Se conserva el valor original en quality_rejected_records para revisión.",
+      "marks_suspicious": true,
+      "case_requirement": "Convertir tipos de datos con manejo de errores",
+      "original_value_expr": "array_join(_cast_errors, '; ')"
+    },
+    {
+      "rule_id": "R06",
+      "name": "Recogida posterior a la llegada",
+      "dimension": "CONSISTENCIA",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_datetime",
+        "dropoff_datetime"
+      ],
+      "fail_condition": "pickup_datetime > dropoff_datetime",
+      "technical_reason": "Orden temporal invertido.",
+      "business_reason": "Un viaje no puede terminar antes de empezar.",
+      "justification": "Error de reloj del taxímetro; no hay regla inequívoca para corregirlo.",
+      "marks_suspicious": true,
+      "case_requirement": "Fechas inválidas o inconsistentes"
+    },
+    {
+      "rule_id": "R07",
+      "name": "Fecha de recogida en el futuro",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_datetime"
+      ],
+      "fail_condition": "pickup_datetime > current_timestamp()",
+      "technical_reason": "Fecha posterior al momento del proceso.",
+      "business_reason": "Datos históricos no pueden tener fechas futuras.",
+      "justification": "Indica reloj mal configurado en el dispositivo.",
+      "marks_suspicious": true,
+      "case_requirement": "Fechas inválidas o inconsistentes"
+    },
+    {
+      "rule_id": "R08",
+      "name": "Fecha fuera de la partición",
+      "dimension": "CONSISTENCIA",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_datetime",
+        "year",
+        "month"
+      ],
+      "fail_condition": "pickup_datetime IS NOT NULL AND (to_date(pickup_datetime) < date_sub(make_date(year, month, 1), {partition_tolerance_days}) OR to_date(pickup_datetime) >= add_months(make_date(year, month, 1), 1))",
+      "technical_reason": "El año/mes real del viaje no coincide con la partición del archivo (p. ej. viajes de 2008 en el archivo 2023-01).",
+      "business_reason": "Contaría ingresos en el mes equivocado del reporte diario.",
+      "justification": "Se tolera {partition_tolerance_days} día(s) antes del mes por viajes que cruzan la medianoche del cambio de mes.",
+      "marks_suspicious": true,
+      "case_requirement": "Consistencia entre año/mes de partición y fecha real del viaje",
+      "original_value_expr": "concat('pickup=', cast(pickup_datetime as string), '; particion=', cast(year as string), '-', lpad(cast(month as string),2,'0'))"
+    },
+    {
+      "rule_id": "R09",
+      "name": "Distancia igual o menor que cero",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_distance"
+      ],
+      "fail_condition": "trip_distance <= 0",
+      "technical_reason": "Distancia no positiva.",
+      "business_reason": "Un viaje cobrado sin desplazamiento no es analizable (cancelaciones, errores de GPS).",
+      "justification": "Regla explícita del caso.",
+      "marks_suspicious": true,
+      "case_requirement": "Distancia igual o menor que cero"
+    },
+    {
+      "rule_id": "R10",
+      "name": "Duración inválida",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_duration_minutes"
+      ],
+      "fail_condition": "trip_duration_minutes = 0 OR trip_duration_minutes > {max_duration_minutes_reject}",
+      "technical_reason": "Duración cero o mayor a {max_duration_minutes_reject} minutos.",
+      "business_reason": "Más de 24 h no es un viaje real; duración 0 impide calcular velocidad.",
+      "justification": "Las duraciones negativas ya las captura R06 (evita contar dos veces la misma causa).",
+      "marks_suspicious": true,
+      "case_requirement": "Duración inválida"
+    },
+    {
+      "rule_id": "R11",
+      "name": "Montos negativos",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "fare_amount",
+        "extra_amount",
+        "mta_tax",
+        "tip_amount",
+        "tolls_amount",
+        "improvement_surcharge",
+        "congestion_surcharge",
+        "airport_fee",
+        "sales_tax",
+        "black_car_fund",
+        "total_amount"
+      ],
+      "fail_condition": "coalesce(fare_amount,0) < 0 OR coalesce(extra_amount,0) < 0 OR coalesce(mta_tax,0) < 0 OR coalesce(tip_amount,0) < 0 OR coalesce(tolls_amount,0) < 0 OR coalesce(improvement_surcharge,0) < 0 OR coalesce(congestion_surcharge,0) < 0 OR coalesce(airport_fee,0) < 0 OR coalesce(sales_tax,0) < 0 OR coalesce(black_car_fund,0) < 0 OR coalesce(total_amount,0) < 0",
+      "technical_reason": "Al menos un importe es negativo.",
+      "business_reason": "Corresponden a anulaciones/reembolsos (payment_type 4 o 6); distorsionan el ingreso.",
+      "justification": "El caso exige convertir negativos inválidos en registros rechazados.",
+      "marks_suspicious": true,
+      "case_requirement": "Importes negativos",
+      "original_value_expr": "concat_ws('; ', CASE WHEN fare_amount < 0 THEN concat('fare_amount=', cast(fare_amount as string)) END, CASE WHEN extra_amount < 0 THEN concat('extra_amount=', cast(extra_amount as string)) END, CASE WHEN mta_tax < 0 THEN concat('mta_tax=', cast(mta_tax as string)) END, CASE WHEN tip_amount < 0 THEN concat('tip_amount=', cast(tip_amount as string)) END, CASE WHEN tolls_amount < 0 THEN concat('tolls_amount=', cast(tolls_amount as string)) END, CASE WHEN improvement_surcharge < 0 THEN concat('improvement_surcharge=', cast(improvement_surcharge as string)) END, CASE WHEN congestion_surcharge < 0 THEN concat('congestion_surcharge=', cast(congestion_surcharge as string)) END, CASE WHEN airport_fee < 0 THEN concat('airport_fee=', cast(airport_fee as string)) END, CASE WHEN sales_tax < 0 THEN concat('sales_tax=', cast(sales_tax as string)) END, CASE WHEN black_car_fund < 0 THEN concat('black_car_fund=', cast(black_car_fund as string)) END, CASE WHEN total_amount < 0 THEN concat('total_amount=', cast(total_amount as string)) END)"
+    },
+    {
+      "rule_id": "R12",
+      "name": "Total igual a cero",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "total_amount"
+      ],
+      "fail_condition": "total_amount = 0",
+      "technical_reason": "Viaje sin cobro.",
+      "business_reason": "No aporta ingreso y distorsiona promedios de tarifa.",
+      "justification": "Viajes sin cargo (payment_type 3) se documentan en cuarentena en lugar de mezclarlos con ventas.",
+      "marks_suspicious": true,
+      "case_requirement": "total_amount <= 0"
+    },
+    {
+      "rule_id": "R13",
+      "name": "Velocidad irreal",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "average_speed_mph"
+      ],
+      "fail_condition": "average_speed_mph > {max_speed_mph_reject}",
+      "technical_reason": "Velocidad promedio mayor a {max_speed_mph_reject} mph.",
+      "business_reason": "Físicamente imposible en NYC; suele ser distancia o reloj erróneo.",
+      "justification": "Umbral del caso.",
+      "marks_suspicious": true,
+      "case_requirement": "Velocidad irreal",
+      "original_value_expr": "concat('mph=', cast(round(average_speed_mph,2) as string), '; millas=', cast(trip_distance as string), '; minutos=', cast(round(trip_duration_minutes,2) as string))"
+    },
+    {
+      "rule_id": "R14",
+      "name": "Zona inexistente en catálogo",
+      "dimension": "INTEGRIDAD_REFERENCIAL",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_location_id",
+        "dropoff_location_id"
+      ],
+      "fail_condition": "(pickup_location_id IS NOT NULL AND NOT _pu_zone_exists) OR (dropoff_location_id IS NOT NULL AND NOT _do_zone_exists)",
+      "technical_reason": "PULocationID/DOLocationID no existe en taxi_zone_lookup.csv.",
+      "business_reason": "Referencia huérfana: el viaje no se puede ubicar geográficamente.",
+      "justification": "Equivalente a R05/R06 del taller anterior (producto/cliente inexistente).",
+      "marks_suspicious": true,
+      "case_requirement": "Integridad (referencias a zonas)"
+    },
+    {
+      "rule_id": "R15",
+      "name": "Duplicado técnico",
+      "dimension": "UNICIDAD",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_id"
+      ],
+      "fail_condition": "_is_technical_duplicate",
+      "technical_reason": "Mismo trip_id (mismos atributos de negocio) ya existe.",
+      "business_reason": "Contar dos veces el mismo viaje infla ingresos.",
+      "justification": "Política de precedencia: se conserva el registro del archivo oficial (source_priority=1) y, en empate, el de menor nombre de archivo.",
+      "marks_suspicious": true,
+      "case_requirement": "Duplicados técnicos"
+    },
+    {
+      "rule_id": "R16",
+      "name": "Duración sospechosa",
+      "dimension": "OUTLIER",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_duration_minutes"
+      ],
+      "fail_condition": "trip_duration_minutes > {max_duration_minutes_suspicious} AND trip_duration_minutes <= {max_duration_minutes_reject}",
+      "technical_reason": "Duración entre {max_duration_minutes_suspicious} y {max_duration_minutes_reject} minutos.",
+      "business_reason": "Posible taxímetro olvidado encendido.",
+      "justification": "No se rechaza porque puede ser real (viajes interestatales); se marca.",
+      "marks_suspicious": true,
+      "case_requirement": "trip_duration_minutes > 480"
+    },
+    {
+      "rule_id": "R17",
+      "name": "Velocidad alta",
+      "dimension": "OUTLIER",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "average_speed_mph"
+      ],
+      "fail_condition": "average_speed_mph > {max_speed_mph_suspicious} AND average_speed_mph <= {max_speed_mph_reject}",
+      "technical_reason": "Velocidad entre {max_speed_mph_suspicious} y {max_speed_mph_reject} mph.",
+      "business_reason": "Supera el límite legal máximo de NY.",
+      "justification": "Posible pero improbable: se marca para revisión.",
+      "marks_suspicious": true,
+      "case_requirement": null
+    },
+    {
+      "rule_id": "R18",
+      "name": "Propina mayor al 100%",
+      "dimension": "OUTLIER",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "tip_percentage"
+      ],
+      "fail_condition": "tip_percentage > {max_tip_percentage}",
+      "technical_reason": "Propina mayor que la tarifa.",
+      "business_reason": "Posible error de digitación.",
+      "justification": "Umbral del caso; no se rechaza porque la propina es voluntaria.",
+      "marks_suspicious": true,
+      "case_requirement": "tip_percentage > 100"
+    },
+    {
+      "rule_id": "R19",
+      "name": "Total inconsistente con sus componentes",
+      "dimension": "CONSISTENCIA",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green"
+      ],
+      "columns": [
+        "total_amount"
+      ],
+      "fail_condition": "abs(total_amount - (coalesce(fare_amount,0)+coalesce(extra_amount,0)+coalesce(mta_tax,0)+coalesce(tip_amount,0)+coalesce(tolls_amount,0)+coalesce(improvement_surcharge,0)+coalesce(congestion_surcharge,0)+coalesce(airport_fee,0))) > {total_tolerance_usd} AND abs(total_amount - (coalesce(fare_amount,0)+coalesce(extra_amount,0)+coalesce(mta_tax,0)+coalesce(tip_amount,0)+coalesce(tolls_amount,0)+coalesce(improvement_surcharge,0))) > {total_tolerance_usd} AND abs(total_amount - (coalesce(fare_amount,0)+coalesce(extra_amount,0)+coalesce(mta_tax,0)+coalesce(tip_amount,0)+coalesce(tolls_amount,0))) > {total_tolerance_usd}",
+      "technical_reason": "El total no coincide con ninguna de las tres formas de registro observadas (recargos en columnas propias, congestión/aeropuerto dentro de extra, o además el recargo de mejora dentro de mta_tax) con tolerancia de ${total_tolerance_usd}.",
+      "business_reason": "Equivalente a R07 del taller anterior (total vs fórmula).",
+      "justification": "Hallazgo con datos reales: el proveedor 1 registra congestión ($2.50) y aeropuerto ($1.25) DENTRO de extra; en green el proveedor 1 además incluye el recargo de mejora ($1.00) en mta_tax. Sumar todas las columnas contaba esos recargos dos veces y marcaba el 27 % de yellow y el 15 % de green. Se aceptan las tres convenciones. Se marca y no se recalcula.",
+      "marks_suspicious": true,
+      "case_requirement": null,
+      "original_value_expr": "concat('total=', cast(total_amount as string), '; suma_componentes=', cast(coalesce(fare_amount,0)+coalesce(extra_amount,0)+coalesce(mta_tax,0)+coalesce(tip_amount,0)+coalesce(tolls_amount,0)+coalesce(improvement_surcharge,0)+coalesce(congestion_surcharge,0)+coalesce(airport_fee,0) as string))"
+    },
+    {
+      "rule_id": "R20",
+      "name": "Tipo de pago fuera de dominio",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green"
+      ],
+      "columns": [
+        "payment_type"
+      ],
+      "fail_condition": "payment_type IS NULL OR payment_type NOT IN (1,2,3,4,5,6)",
+      "technical_reason": "Valor fuera del diccionario TLC (1-6).",
+      "business_reason": "El tipo 0 aparece en registros de tarifa flexible sin documentar.",
+      "justification": "No afecta el ingreso; se marca.",
+      "marks_suspicious": false,
+      "case_requirement": null
+    },
+    {
+      "rule_id": "R21",
+      "name": "Pasajeros fuera de rango",
+      "dimension": "VALIDEZ",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green"
+      ],
+      "columns": [
+        "passenger_count"
+      ],
+      "fail_condition": "passenger_count IS NULL OR passenger_count <= 0 OR passenger_count > {max_passenger_count}",
+      "technical_reason": "Pasajeros nulos, cero o mayores a {max_passenger_count}.",
+      "business_reason": "Lo digita el conductor; no es crítico para ingresos.",
+      "justification": "No se imputa (ausencia ≠ cero).",
+      "marks_suspicious": false,
+      "case_requirement": null
+    },
+    {
+      "rule_id": "R22",
+      "name": "Zona desconocida",
+      "dimension": "INTEGRIDAD_REFERENCIAL",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "pickup_location_id",
+        "dropoff_location_id"
+      ],
+      "fail_condition": "pickup_location_id IN ({unknown_location_ids}) OR dropoff_location_id IN ({unknown_location_ids})",
+      "technical_reason": "Zona 264 (Unknown) o 265 (Outside of NYC).",
+      "business_reason": "Existe en el catálogo pero no tiene ubicación analizable.",
+      "justification": "Diferente de R14: la referencia existe, pero el valor es genérico.",
+      "marks_suspicious": false,
+      "case_requirement": null
+    },
+    {
+      "rule_id": "R23",
+      "name": "Outlier estadístico de distancia o tarifa por milla",
+      "dimension": "OUTLIER",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "trip_distance",
+        "fare_per_mile"
+      ],
+      "fail_condition": "trip_distance > _p_dist OR fare_per_mile > _p_fpm",
+      "technical_reason": "Supera el percentil {outlier_quantile} de su servicio.",
+      "business_reason": "Valores extremos que sesgan promedios.",
+      "justification": "Umbral calculado sobre los datos (approxQuantile) y no fijo, porque cada servicio tiene otra distribución.",
+      "marks_suspicious": true,
+      "case_requirement": "Detección de outliers",
+      "original_value_expr": "concat('millas=', cast(trip_distance as string), ' (p=', cast(round(_p_dist,2) as string), '); usd_milla=', cast(round(fare_per_mile,2) as string), ' (p=', cast(round(_p_fpm,2) as string), ')')"
+    },
+    {
+      "rule_id": "R24",
+      "name": "Posible duplicado operacional",
+      "dimension": "UNICIDAD",
+      "stage": "SILVER",
+      "severity": "ADVERTENCIA",
+      "action": "MARCAR_SOSPECHOSO",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "vendor_id",
+        "pickup_datetime",
+        "pickup_location_id",
+        "dropoff_location_id"
+      ],
+      "fail_condition": "_is_operational_duplicate AND NOT _is_reversed AND total_amount > 0",
+      "technical_reason": "Mismo proveedor, hora de recogida, origen y destino pero importes distintos (que no son un par anulado, ver R25).",
+      "business_reason": "Puede ser una corrección del mismo viaje o dos viajes compartidos.",
+      "justification": "No hay criterio de vigencia para elegir una versión (diapositiva de duplicados de clave): se marca, no se borra.",
+      "marks_suspicious": true,
+      "case_requirement": "Posibles duplicados operacionales"
+    },
+    {
+      "rule_id": "R25",
+      "name": "Viaje revertido (par positivo/negativo)",
+      "dimension": "CONSISTENCIA",
+      "stage": "SILVER",
+      "severity": "CRITICA",
+      "action": "RECHAZAR",
+      "applies_to": [
+        "yellow",
+        "green",
+        "fhvhv"
+      ],
+      "columns": [
+        "total_amount",
+        "vendor_id",
+        "pickup_datetime",
+        "pickup_location_id",
+        "dropoff_location_id"
+      ],
+      "fail_condition": "_is_reversed",
+      "technical_reason": "El viaje tiene un registro espejo con el mismo proveedor, hora y ruta y el total en negativo.",
+      "business_reason": "Es una anulación o disputa (payment_type 4): el ingreso neto del viaje es cero. Si se publica el positivo, se infla el ingreso.",
+      "justification": "Hallazgo con datos reales: ~23 mil pares en yellow 2023-01. El negativo ya lo rechaza R11; esta regla rechaza su positivo para no contar ingreso anulado.",
+      "marks_suspicious": true,
+      "case_requirement": "Importes negativos / duplicados operacionales",
+      "original_value_expr": "concat('total=', cast(total_amount as string), '; reverso=', cast(-total_amount as string), '; payment_type=', coalesce(cast(payment_type as string),'NULL'))"
+    }
+  ],
+  "file_rules": [
+    {
+      "category": "NOT_RECOVERABLE_EMPTY_FILE",
+      "detection": "Tamaño 0 bytes, o archivo Parquet válido con 0 registros.",
+      "action": "Cuarentena; solicitar reenvío a la fuente."
+    },
+    {
+      "category": "NOT_RECOVERABLE_UNSUPPORTED_FORMAT",
+      "detection": "Sin firma 'PAR1' al inicio/fin (no es Parquet), o Parquet legible cuyo esquema no contiene ninguna columna crítica del contrato de viajes.",
+      "action": "Cuarentena; verificar el origen del archivo."
+    },
+    {
+      "category": "NOT_RECOVERABLE_CORRUPT_METADATA",
+      "detection": "Firma Parquet presente pero el footer/esquema no se puede leer, y ningún row group se puede rescatar.",
+      "action": "Cuarentena; volver a descargar."
+    },
+    {
+      "category": "PARTIALLY_RECOVERABLE",
+      "detection": "Algunos row groups se leen y otros no, o Spark lee menos filas que las declaradas en el footer (pérdida silenciosa).",
+      "action": "Integrar lo rescatado y registrar filas perdidas."
+    },
+    {
+      "category": "RECUPERABLE_MISSING_COLUMNS",
+      "detection": "Faltan columnas del esquema esperado (se agregan con NULL controlado).",
+      "action": "Integrar y documentar columnas agregadas."
+    },
+    {
+      "category": "RECUPERABLE_TYPE_CASTING",
+      "detection": "Tipos distintos al contrato pero convertibles (p. ej. texto→decimal, int32→int64, timestamp en nanosegundos).",
+      "action": "Convertir con control de errores; valores no convertibles → R05."
+    },
+    {
+      "category": "RECUPERABLE_SCHEMA_MISMATCH",
+      "detection": "Nombres equivalentes con distinta escritura (Airport_fee vs airport_fee) o columnas adicionales no documentadas.",
+      "action": "Homologar por matriz canónica; registrar diferencias."
+    },
+    {
+      "category": "VALID",
+      "detection": "Esquema idéntico al contrato y lectura completa.",
+      "action": "Integrar."
+    }
+  ],
+  "coverage_matrix": {
+    "1. Archivos que no pueden leerse": [
+      "file_rules: NOT_RECOVERABLE_*",
+      "PARTIALLY_RECOVERABLE"
+    ],
+    "2. Diferencias de esquema entre servicios": [
+      "matriz canónica (canonical_schema_trips.json)",
+      "RECUPERABLE_SCHEMA_MISMATCH"
+    ],
+    "3. Mismo concepto con nombres distintos": [
+      "matriz canónica",
+      "RECUPERABLE_SCHEMA_MISMATCH"
+    ],
+    "4. Columnas ausentes en un servicio": [
+      "NULL controlado",
+      "RECUPERABLE_MISSING_COLUMNS"
+    ],
+    "5. Nulos en campos críticos": [
+      "R01",
+      "R02",
+      "R03",
+      "R04"
+    ],
+    "6. Fechas inválidas o inconsistentes": [
+      "R06",
+      "R07",
+      "R08",
+      "R10",
+      "R16"
+    ],
+    "7. Importes negativos": [
+      "R11",
+      "R12",
+      "R19",
+      "R25"
+    ],
+    "8. Distancia igual a cero": [
+      "R09",
+      "R23"
+    ],
+    "9. Duplicados operacionales": [
+      "R15",
+      "R24",
+      "R25"
+    ],
+    "10. Archivos a cuarentena": [
+      "file_rules",
+      "quarantine/files"
+    ],
+    "11. Esquema canónico unificado": [
+      "schema_recovery.to_canonical",
+      "R05"
+    ],
+    "12. Base de datos consultable": [
+      "load.py",
+      "sql/"
+    ],
+    "Extra: referencias huérfanas": [
+      "R14",
+      "R22"
+    ],
+    "Extra: velocidad y propina": [
+      "R13",
+      "R17",
+      "R18"
+    ],
+    "Extra: dominios": [
+      "R20",
+      "R21"
+    ]
+  }
+}

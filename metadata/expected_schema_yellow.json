@@ -1,0 +1,169 @@
+{
+  "service_type": "yellow",
+  "contract_version": "TLC-2023",
+  "source": "NYC TLC Yellow Taxi Trip Records - Data Dictionary",
+  "columns": [
+    {
+      "name": "VendorID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": "Proveedor TPEP (1=Creative Mobile, 2=Curb/VeriFone, 6=Myle, 7=Helix)"
+    },
+    {
+      "name": "tpep_pickup_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": "Fecha/hora de inicio del taxímetro"
+    },
+    {
+      "name": "tpep_dropoff_datetime",
+      "accepted_types": [
+        "timestamp",
+        "timestamp_ntz"
+      ],
+      "required": true,
+      "description": "Fecha/hora de fin del taxímetro"
+    },
+    {
+      "name": "passenger_count",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": "Pasajeros (lo digita el conductor)"
+    },
+    {
+      "name": "trip_distance",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": "Millas recorridas según el taxímetro"
+    },
+    {
+      "name": "RatecodeID",
+      "accepted_types": [
+        "double",
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": "Tarifa final aplicada"
+    },
+    {
+      "name": "store_and_fwd_flag",
+      "accepted_types": [
+        "string"
+      ],
+      "required": false,
+      "description": "Registro almacenado antes de enviarse"
+    },
+    {
+      "name": "PULocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": "Zona TLC de recogida"
+    },
+    {
+      "name": "DOLocationID",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": true,
+      "description": "Zona TLC de llegada"
+    },
+    {
+      "name": "payment_type",
+      "accepted_types": [
+        "bigint",
+        "int"
+      ],
+      "required": false,
+      "description": "1=Tarjeta 2=Efectivo 3=Sin cargo 4=Disputa 5=Desconocido 6=Anulado"
+    },
+    {
+      "name": "fare_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": "Tarifa de tiempo y distancia"
+    },
+    {
+      "name": "extra",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Recargos varios (hora pico, nocturno)"
+    },
+    {
+      "name": "mta_tax",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Impuesto MTA"
+    },
+    {
+      "name": "tip_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Propina (solo tarjeta)"
+    },
+    {
+      "name": "tolls_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Peajes"
+    },
+    {
+      "name": "improvement_surcharge",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Recargo de mejora"
+    },
+    {
+      "name": "total_amount",
+      "accepted_types": [
+        "double"
+      ],
+      "required": true,
+      "description": "Total cobrado al pasajero (sin propina en efectivo)"
+    },
+    {
+      "name": "congestion_surcharge",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Recargo por congestión NYS"
+    },
+    {
+      "name": "Airport_fee",
+      "accepted_types": [
+        "double"
+      ],
+      "required": false,
+      "description": "Cargo por recogida en JFK/LGA"
+    }
+  ]
+}

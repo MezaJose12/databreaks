@@ -1,0 +1,439 @@
+{
+  "name": "canonical_trips",
+  "version": "1.0.0",
+  "notes": [
+    "sources.<servicio> = lista de nombres de origen aceptados (se comparan sin distinguir mayúsculas ni guiones bajos).",
+    "null = el concepto no existe en ese servicio: se agrega la columna con NULL controlado y se documenta.",
+    "expr = la columna se calcula a partir de varias columnas de origen (fórmula documentada).",
+    "kind=derived: se calcula en el pipeline; kind=lineage: metadatos de trazabilidad."
+  ],
+  "money_type": "decimal(12,2)",
+  "fhvhv_total_amount_formula": {
+    "components": [
+      "base_passenger_fare",
+      "tolls",
+      "bcf",
+      "sales_tax",
+      "congestion_surcharge",
+      "airport_fee",
+      "tips"
+    ],
+    "required_component": "base_passenger_fare",
+    "case_suggested_formula": "base_passenger_fare + tolls + sales_tax",
+    "justification": "El total_amount de yellow/green incluye propina y recargos (congestión, aeropuerto, MTA). Para que el ingreso sea comparable entre servicios se suman todos los conceptos que paga el pasajero en FHVHV. driver_pay se excluye porque es un costo, no un cobro. La fórmula sugerida por el caso puede activarse cambiando 'components'."
+  },
+  "columns": [
+    {
+      "name": "trip_id",
+      "type": "string",
+      "critical": true,
+      "kind": "derived",
+      "description": "Hash SHA-256 de los atributos de negocio del viaje (determinístico: misma entrada = mismo id)"
+    },
+    {
+      "name": "service_type",
+      "type": "string",
+      "critical": true,
+      "kind": "lineage",
+      "description": "yellow | green | fhvhv"
+    },
+    {
+      "name": "vendor_id",
+      "type": "string",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Proveedor; en FHVHV se usa la licencia HVFHS (texto, p. ej. HV0003)",
+      "sources": {
+        "yellow": [
+          "VendorID"
+        ],
+        "green": [
+          "VendorID"
+        ],
+        "fhvhv": [
+          "hvfhs_license_num"
+        ]
+      }
+    },
+    {
+      "name": "pickup_datetime",
+      "type": "timestamp",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Fecha/hora de recogida",
+      "sources": {
+        "yellow": [
+          "tpep_pickup_datetime"
+        ],
+        "green": [
+          "lpep_pickup_datetime"
+        ],
+        "fhvhv": [
+          "pickup_datetime"
+        ]
+      }
+    },
+    {
+      "name": "dropoff_datetime",
+      "type": "timestamp",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Fecha/hora de llegada",
+      "sources": {
+        "yellow": [
+          "tpep_dropoff_datetime"
+        ],
+        "green": [
+          "lpep_dropoff_datetime"
+        ],
+        "fhvhv": [
+          "dropoff_datetime"
+        ]
+      }
+    },
+    {
+      "name": "passenger_count",
+      "type": "int",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Número de pasajeros; FHVHV no lo reporta",
+      "sources": {
+        "yellow": [
+          "passenger_count"
+        ],
+        "green": [
+          "passenger_count"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "trip_distance",
+      "type": "double",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Distancia en millas",
+      "sources": {
+        "yellow": [
+          "trip_distance"
+        ],
+        "green": [
+          "trip_distance"
+        ],
+        "fhvhv": [
+          "trip_miles"
+        ]
+      }
+    },
+    {
+      "name": "pickup_location_id",
+      "type": "int",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Zona TLC de origen",
+      "sources": {
+        "yellow": [
+          "PULocationID"
+        ],
+        "green": [
+          "PULocationID"
+        ],
+        "fhvhv": [
+          "PULocationID"
+        ]
+      }
+    },
+    {
+      "name": "dropoff_location_id",
+      "type": "int",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Zona TLC de destino",
+      "sources": {
+        "yellow": [
+          "DOLocationID"
+        ],
+        "green": [
+          "DOLocationID"
+        ],
+        "fhvhv": [
+          "DOLocationID"
+        ]
+      }
+    },
+    {
+      "name": "ratecode_id",
+      "type": "int",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Código de tarifa (2=JFK, 3=Newark)",
+      "sources": {
+        "yellow": [
+          "RatecodeID"
+        ],
+        "green": [
+          "RatecodeID"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "payment_type",
+      "type": "int",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Tipo de pago; FHVHV no lo reporta",
+      "sources": {
+        "yellow": [
+          "payment_type"
+        ],
+        "green": [
+          "payment_type"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "fare_amount",
+      "type": "decimal(12,2)",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Tarifa base del viaje",
+      "sources": {
+        "yellow": [
+          "fare_amount"
+        ],
+        "green": [
+          "fare_amount"
+        ],
+        "fhvhv": [
+          "base_passenger_fare"
+        ]
+      }
+    },
+    {
+      "name": "extra_amount",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Recargos varios",
+      "sources": {
+        "yellow": [
+          "extra"
+        ],
+        "green": [
+          "extra"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "mta_tax",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Impuesto MTA",
+      "sources": {
+        "yellow": [
+          "mta_tax"
+        ],
+        "green": [
+          "mta_tax"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "tip_amount",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Propina",
+      "sources": {
+        "yellow": [
+          "tip_amount"
+        ],
+        "green": [
+          "tip_amount"
+        ],
+        "fhvhv": [
+          "tips"
+        ]
+      }
+    },
+    {
+      "name": "tolls_amount",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Peajes",
+      "sources": {
+        "yellow": [
+          "tolls_amount"
+        ],
+        "green": [
+          "tolls_amount"
+        ],
+        "fhvhv": [
+          "tolls"
+        ]
+      }
+    },
+    {
+      "name": "improvement_surcharge",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Recargo de mejora (enriquecimiento)",
+      "sources": {
+        "yellow": [
+          "improvement_surcharge"
+        ],
+        "green": [
+          "improvement_surcharge"
+        ],
+        "fhvhv": null
+      }
+    },
+    {
+      "name": "congestion_surcharge",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Recargo por congestión",
+      "sources": {
+        "yellow": [
+          "congestion_surcharge"
+        ],
+        "green": [
+          "congestion_surcharge"
+        ],
+        "fhvhv": [
+          "congestion_surcharge"
+        ]
+      }
+    },
+    {
+      "name": "airport_fee",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Cargo aeropuerto; green no lo tiene",
+      "sources": {
+        "yellow": [
+          "Airport_fee",
+          "airport_fee"
+        ],
+        "green": null,
+        "fhvhv": [
+          "airport_fee"
+        ]
+      }
+    },
+    {
+      "name": "sales_tax",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Impuesto a las ventas (solo FHVHV, enriquecimiento)",
+      "sources": {
+        "yellow": null,
+        "green": null,
+        "fhvhv": [
+          "sales_tax"
+        ]
+      }
+    },
+    {
+      "name": "black_car_fund",
+      "type": "decimal(12,2)",
+      "critical": false,
+      "kind": "mapped",
+      "description": "Black Car Fund (solo FHVHV, enriquecimiento)",
+      "sources": {
+        "yellow": null,
+        "green": null,
+        "fhvhv": [
+          "bcf"
+        ]
+      }
+    },
+    {
+      "name": "total_amount",
+      "type": "decimal(12,2)",
+      "critical": true,
+      "kind": "mapped",
+      "description": "Total pagado; en FHVHV se reconstruye (ver fhvhv_total_amount_formula)",
+      "sources": {
+        "yellow": [
+          "total_amount"
+        ],
+        "green": [
+          "total_amount"
+        ],
+        "fhvhv": {
+          "expr": "fhvhv_total_amount_formula"
+        }
+      }
+    },
+    {
+      "name": "year",
+      "type": "int",
+      "critical": true,
+      "kind": "lineage",
+      "description": "Año de la partición de origen"
+    },
+    {
+      "name": "month",
+      "type": "int",
+      "critical": true,
+      "kind": "lineage",
+      "description": "Mes de la partición de origen"
+    },
+    {
+      "name": "source_file",
+      "type": "string",
+      "critical": true,
+      "kind": "lineage",
+      "description": "Archivo Parquet de origen"
+    },
+    {
+      "name": "source_priority",
+      "type": "int",
+      "critical": true,
+      "kind": "lineage",
+      "description": "1=archivo oficial TLC, 2=archivo sintético de prueba (desempate en duplicados)"
+    },
+    {
+      "name": "ingestion_timestamp",
+      "type": "timestamp",
+      "critical": true,
+      "kind": "lineage",
+      "description": "Momento de lectura en bronze"
+    },
+    {
+      "name": "process_id",
+      "type": "string",
+      "critical": true,
+      "kind": "lineage",
+      "description": "Identificador único de la ejecución"
+    },
+    {
+      "name": "quality_status",
+      "type": "string",
+      "critical": true,
+      "kind": "derived",
+      "description": "VALID | VALID_WITH_WARNINGS | REJECTED (se asigna en silver)"
+    }
+  ],
+  "derived_fields": {
+    "trip_duration_minutes": "(unix_timestamp(dropoff) - unix_timestamp(pickup)) / 60",
+    "average_speed_mph": "trip_distance / (trip_duration_minutes / 60); NULL si duración <= 0",
+    "fare_per_mile": "fare_amount / trip_distance; NULL si distancia <= 0",
+    "tip_percentage": "tip_amount / fare_amount * 100; NULL si fare_amount <= 0",
+    "is_airport_trip": "origen o destino en zonas 1, 132, 138, o airport_fee > 0, o ratecode_id en (2,3)",
+    "is_suspicious_trip": "falla al menos una regla con marks_suspicious = true (ver business_rules.json)",
+    "processing_date": "fecha de ejecución del proceso",
+    "trip_date": "to_date(pickup_datetime)"
+  }
+}

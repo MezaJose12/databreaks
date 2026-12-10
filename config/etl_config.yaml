@@ -1,0 +1,116 @@
+# =============================================================================
+# CONFIGURACIÓN EXTERNA DEL PIPELINE ETL - NYC TLC (Proyecto II Parcial)
+# Grupo 03 - ESPE ITIN
+# Todo parámetro que pueda cambiar entre ejecuciones vive aquí, NO en el código.
+# =============================================================================
+
+project:
+  name: etl_spark_parquet_advanced
+  group: "Grupo 03"
+  version: "1.0.0"
+
+# -----------------------------------------------------------------------------
+# Entorno de ejecución (Databricks)
+# El CÓDIGO vive en el Workspace (Git folder o carpeta importada) y los DATOS en un
+# Volume de Unity Catalog. data_root debe coincidir con database.catalog/schema/volume.
+# Free Edition: el catálogo por defecto se llama "workspace".
+# -----------------------------------------------------------------------------
+environment:
+  platform: databricks
+  data_root: /Volumes/workspace/nyc_tlc_etl/datos   # /Volumes/<catalog>/<schema>/<volume>
+
+# -----------------------------------------------------------------------------
+# Spark. En Databricks la sesión ya existe: no se fija memoria ni master.
+# Las configuraciones se intentan una por una (serverless rechaza algunas) y el
+# notebook muestra cuáles quedaron aplicadas.
+# -----------------------------------------------------------------------------
+spark:
+  app_name: ETL_NYC_TLC_Grupo03
+  shuffle_partitions: 32            # 200 (valor por defecto) genera miles de archivos pequeños
+  max_records_per_file: 1500000     # control de archivos de salida
+  session_timezone: "UTC"           # los timestamps TLC son hora local NY "de reloj"; UTC evita desplazamientos
+
+# -----------------------------------------------------------------------------
+# Fuentes de datos
+# -----------------------------------------------------------------------------
+sources:
+  tlc_base_url: "https://d37ci6vzurychx.cloudfront.net/trip-data"
+  zone_lookup_url: "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
+  download_timeout_seconds: 600
+  download_retries: 3
+  files:                            # archivos mínimos exigidos por el caso
+    - {service: yellow, year: 2023, month: 1}
+    - {service: yellow, year: 2023, month: 2}
+    - {service: yellow, year: 2023, month: 3}
+    - {service: yellow, year: 2023, month: 4}
+    - {service: green,  year: 2023, month: 1}
+    - {service: green,  year: 2023, month: 2}
+    - {service: fhvhv,  year: 2023, month: 1}
+    - {service: yellow, year: 2022, month: 1}
+    - {service: yellow, year: 2022, month: 2}
+    - {service: yellow, year: 2021, month: 1}
+    - {service: yellow, year: 2020, month: 1}
+  bad_parquet:
+    repo_url: "https://github.com/apache/parquet-testing.git"
+    repo_subdir: "bad_data"
+    include_variants: false         # bad_data/variants puede reservar varios GB de memoria: se excluye a propósito
+  generate_synthetic_bad_files: true   # crea archivos de prueba controlados (vacío, truncado, CSV disfrazado, etc.)
+  synthetic_base_file: {service: yellow, year: 2023, month: 1}
+  synthetic_sample_rows: 20000
+
+# -----------------------------------------------------------------------------
+# Procesamiento
+# -----------------------------------------------------------------------------
+# MODO RÁPIDO (ensayos): sample_fraction: 0.1 y database.trips_load_fraction: 0.2.
+# Para la corrida que va al informe, volver ambos a 1.0.
+processing:
+  sample_fraction: 1.0              # 1.0 = todos los registros. Para pruebas rápidas usar 0.05-0.1
+  sample_seed: 42
+  full_scan_diagnostics: true       # decodifica cada archivo completo (detecta páginas dañadas). NO desactivar:
+                                    # con false, un archivo con un row group dañado pasaría como legible y fallaría al escribir bronze
+  integrate_synthetic_recoverable: false
+  # Reutilización de resultados intermedios (DataFrame evaluado, filas con problema):
+  #   auto        = persist() si el clúster lo permite; en serverless escribe Parquet en data/_work y lo relee
+  #   persist     = forzar persist(MEMORY_AND_DISK) (clúster clásico)
+  #   materialize = forzar Parquet intermedio
+  cache_mode: auto  # false: los sintéticos recuperables van a bronze/_synthetic_tests (son copias de viajes reales y duplicarían ingresos)
+
+# -----------------------------------------------------------------------------
+# Umbrales de las reglas de calidad (se inyectan en metadata/business_rules.json)
+# Son decisiones de negocio: se documentan y se pueden ajustar sin tocar código.
+# -----------------------------------------------------------------------------
+quality:
+  max_duration_minutes_reject: 1440      # > 24 h es físicamente imposible para un viaje
+  max_duration_minutes_suspicious: 480   # > 8 h es sospechoso (umbral del caso)
+  max_speed_mph_reject: 100              # velocidad irreal (umbral del caso)
+  max_speed_mph_suspicious: 65           # supera el límite máximo de autopistas del estado de NY
+  max_tip_percentage: 100
+  max_passenger_count: 6
+  partition_tolerance_days: 1            # viajes que inician hasta 1 día antes del mes (cruce de medianoche)
+  total_tolerance_usd: 0.05              # tolerancia de redondeo al reconstruir total_amount
+  outlier_quantile: 0.999                # percentil usado para outliers de distancia y tarifa por milla
+  airport_location_ids: [1, 132, 138]    # 1=Newark (EWR), 132=JFK, 138=LaGuardia
+  unknown_location_ids: [264, 265]       # 264=Unknown, 265=Outside of NYC (existen en el catálogo)
+
+# -----------------------------------------------------------------------------
+# Base de datos destino: Delta Lake en Unity Catalog (motor aceptado por el caso)
+# Tablas: <catalog>.<schema>.gold_trips_clean, quality_metrics_summary, etc.
+# -----------------------------------------------------------------------------
+database:
+  engine: delta
+  catalog: workspace                # Free Edition: "workspace". En otra cuenta, un catálogo con permiso de escritura
+  schema: nyc_tlc_etl
+  volume: datos                     # Volume donde viven las capas (ver environment.data_root)
+  overwrite_schema: false           # true solo si se cambian columnas en el código y hay que recrear las tablas
+
+# -----------------------------------------------------------------------------
+# Presentación de resultados (vistas y tablas mostradas en el notebook)
+# Contexto: datos de Nueva York en USD; en Ecuador (dolarizado) se lee igual: $1,520.00
+# Los montos se GUARDAN como DECIMAL; el formato solo se aplica al MOSTRAR.
+# -----------------------------------------------------------------------------
+display:
+  number_culture: "en-US"           # separador de miles "," y decimal "."
+  currency_symbol: "$"
+  decimals: 2
+  date_format: "yyyy-MM-dd"
+  rows_to_show: 10
