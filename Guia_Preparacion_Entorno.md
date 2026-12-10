@@ -4,8 +4,6 @@ En resumen: se sube el proyecto al Workspace de Databricks, se abren los 5 noteb
 Los datos se guardan solos en un **Volume** de Unity Catalog y las tablas finales en **Delta Lake**.
 `src/`, `metadata/` y `sql/` los usan los notebooks por dentro: **no hace falta abrirlos ni editarlos**.
 
-> Esta es la versión para Databricks. La versión para Google Colab está en la carpeta `etl_spark_parquet_advanced` (sin cambios).
-
 ---
 
 ## 1. Qué hay en la carpeta
@@ -99,9 +97,3 @@ Anoten cuánto tarda cada notebook en su cuenta: depende mucho del cómputo (Fre
 - `data/raw/bad_parquet/generated/` lo crea el pipeline: son los archivos dañados de prueba. Se recuperan aparte (`bronze/_synthetic_tests`) y no se mezclan con los datos reales.
 - `data/_work/` guarda resultados intermedios cuando el cómputo es serverless (no permite `cache()`); se borra solo al terminar.
 
-## 9. Qué copiar al informe técnico
-
-1. **Notebook 05, celda 8.1:** el JSON con todas las cifras (archivos, registros, % de rechazo, ingreso).
-2. **Capturas:** inventario (01·4.3), categorías (02·4.2), perfilado (03·2.1), un rechazo por regla (03·6.3), conciliación (03·9.1),
-   las 3 consultas SQL (04·4.x), historial Delta (04·7.2), idempotencia (05·6.1).
-3. **Reflexión personal:** un párrafo por integrante.
